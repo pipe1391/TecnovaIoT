@@ -22,7 +22,7 @@ un portal cautivo. Si ya conocés estos conceptos, andá directo a
 - [Consumo de energía](#consumo-de-energía)
 - [Portal cautivo (TecnovaProvisioning)](#portal-cautivo-tecnovaprovisioning)
 - [Dispositivos con pantalla (o un loop() que no puede esperar)](#dispositivos-con-pantalla-o-un-loop-que-no-puede-esperar)
-- [Actualizar por WiFi (OTA)](#actualizar-por-wifi-ota)
+- [Actualizar por WiFi (OTA)](#actualizar-por-wifi-ota) · [guía paso a paso](extras/GUIA-OTA.md)
 - [Sobre el certificado TLS](#sobre-el-certificado-tls)
 - [Compatibilidad de versiones del core ESP32](#compatibilidad-de-versiones-del-core-esp32)
 - [Errores comunes y cómo entenderlos](#errores-comunes-y-cómo-entenderlos)
@@ -725,6 +725,10 @@ tecnova->enableOTA(); // listo: se atiende adentro de tecnova->loop()
 ```
 
 Ejemplo completo: [`examples/OTAUpdate`](examples/OTAUpdate/OTAUpdate.ino).
+
+**¿Primera vez?** La [guía paso a paso](extras/GUIA-OTA.md) explica, sin
+suponer nada, cómo preparar el equipo, cómo saber que está listo, desde qué
+computadores y a qué equipos se puede cargar, y qué hacer si algo falla.
 
 ### Cómo funciona
 

@@ -22,6 +22,7 @@ nada es la de "Corregido".
   - Vive en su propio archivo (`TecnovaOTA.cpp`): si nadie llama a
     `enableOTA()`, el linker no lo trae, ni a ArduinoOTA ni a mDNS. Usarla
     suma unos 35 KB de flash y 4 KB de RAM.
+  - Nueva guía paso a paso para principiantes: `extras/GUIA-OTA.md`.
   - Nuevo ejemplo: `examples/OTAUpdate`. En el README, la sección
     "Actualizar por WiFi (OTA)" explica el entorno de PlatformIO, la tabla
     de particiones y el Firewall de Windows (el síntoma: `Authenticating...OK`
