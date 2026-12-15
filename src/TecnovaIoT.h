@@ -38,7 +38,8 @@
 // portal cautivo en vez de escribirlas en el código (ver
 // TecnovaProvisioning.h y el README).
 // Ver examples/NetworkTask para usarla en una tarea propia, sin reinicios
-// (equipos con pantalla).
+// (equipos con pantalla), y examples/OTAUpdate para actualizar el firmware
+// por WiFi (enableOTA()).
 //
 // NOTA PARA QUIEN LEA/MODIFIQUE ESTE CÓDIGO: adentro (ver la sección
 // "private" más abajo) hay dos detalles de implementación que vale la
@@ -282,6 +283,35 @@ public:
 	// credenciales) o si es de salida ("El panel la acciona"; avisa una vez).
 	bool sendNow(const String &variableName);
 
+	// ---- Actualizar el firmware por WiFi (OTA) ----
+	// Ver "Actualizar por WiFi (OTA)" en el README y examples/OTAUpdate.
+	//
+	// Deja al equipo listo para recibir un firmware nuevo por la red local,
+	// sin cable: desde PlatformIO (upload_protocol = espota) o desde el IDE
+	// de Arduino, donde aparece como un puerto de red. La primera vez se
+	// carga por USB, como siempre. Hay que estar en la misma red WiFi que el
+	// equipo.
+	//
+	// - Clave: si no le pasás una, usa el password del dispositivo (el de
+	//   "Dispositivos" en el panel), que ya es distinto en cada equipo y no
+	//   hay que escribir en ningún lado. Sin clave no se habilita: cualquiera
+	//   conectado al mismo WiFi podría cargarle otro programa.
+	// - Nombre en la red: "tecnova-" y los últimos 6 dígitos de la MAC (por
+	//   ejemplo tecnova-a1b2c3.local), salvo que le pases otro. Al conectar
+	//   el WiFi se imprime por serie junto con la IP.
+	//
+	// Llamalo una vez, antes o después de begin(); se atiende adentro de
+	// loop(), en los dos modos. Mientras llega el firmware (10 a 30 s)
+	// loop() no vuelve; al terminar, el ESP32 se reinicia con el programa
+	// nuevo. Si la carga se corta a mitad, sigue con el anterior: el nuevo
+	// se escribe en otra zona de la memoria y recién se usa si llegó entero.
+	// Necesita una tabla de particiones con dos zonas de programa (la de
+	// fábrica las tiene; ver el README si tu firmware es grande).
+	//
+	// Si nunca lo llamás, no ocupa nada: vive en TecnovaOTA.cpp, y el linker
+	// no trae ese archivo (ni ArduinoOTA ni mDNS) si nadie usa enableOTA().
+	void enableOTA(const char *password = nullptr, const char *hostname = nullptr);
+
 private:
 	struct Variable
 	{
@@ -367,6 +397,12 @@ private:
 	unsigned long _fetchBackoffMs;   // base de la espera: se duplica en cada pedido sin sesión MQTT
 	uint8_t _waitState;              // qué mostrar mientras la espera no venció (TecnovaState)
 	volatile bool _mqttAuthRefused;  // el broker rechazó usuario/clave (CONNACK 4 o 5)
+
+	// La atención de la OTA, que arma enableOTA() (TecnovaOTA.cpp); nullptr =
+	// sin OTA. Es un puntero a función, y no una llamada directa, para que
+	// este archivo no dependa de TecnovaOTA.cpp: así el linker solo lo trae
+	// si el proyecto llama a enableOTA().
+	void (*_otaLoop)();
 
 	bool _connectWifi();
 	FetchResult _fetchCredentials(); // antes devolvía bool

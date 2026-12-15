@@ -2,6 +2,57 @@
 
 Las versiones siguen [semver](https://semver.org/lang/es/): `MAYOR.MENOR.PARCHE`.
 
+## 1.6.0 — 15 de diciembre de 2026
+
+Actualización por WiFi. Un equipo que no llama a `enableOTA()` compila al
+mismo tamaño que con la 1.5.0; la única diferencia que se nota sin pedir
+nada es la de "Corregido".
+
+### Agregado
+
+- **`enableOTA()`: actualizar el firmware por WiFi (OTA)**, sin cable, con
+  una línea. Por dentro es ArduinoOTA (la del núcleo), así que se sube igual
+  que a cualquier ESP32: desde PlatformIO (`upload_protocol = espota`) o
+  desde el IDE de Arduino, donde el equipo aparece como un puerto de red.
+  - Sin parámetros, la clave es el password del dispositivo: distinta en
+    cada equipo y sin escribirla en el código. Sin clave no se habilita.
+  - Nombre en la red: `tecnova-` y los últimos 6 dígitos de la MAC. Al
+    conectar el WiFi imprime el nombre y la IP (y de nuevo si la IP cambia).
+  - Se atiende adentro de `loop()`, en los dos modos de `setAutoRestart()`.
+  - Vive en su propio archivo (`TecnovaOTA.cpp`): si nadie llama a
+    `enableOTA()`, el linker no lo trae, ni a ArduinoOTA ni a mDNS. Usarla
+    suma unos 35 KB de flash y 4 KB de RAM.
+  - Nuevo ejemplo: `examples/OTAUpdate`. En el README, la sección
+    "Actualizar por WiFi (OTA)" explica el entorno de PlatformIO, la tabla
+    de particiones y el Firewall de Windows (el síntoma: `Authenticating...OK`
+    y después `No response from device`).
+
+### Corregido
+
+- **El primer envío de cada variable ya no espera un intervalo entero desde
+  el arranque.** Hasta la 1.5.0 la librería contaba el encendido como si
+  acabara de enviar: con 15 minutos de frecuencia en el panel, un equipo
+  recién encendido no publicaba nada durante 15 minutos (visto en hardware,
+  con `printStats()` mostrando `Count` en 0 todo ese tiempo). Y un equipo
+  que publica unos segundos y se duerme, como `examples/DeepSleepSensor`
+  (8 s despierto), no publicaba nunca con frecuencias mayores. Ahora cada
+  variable sale apenas hay conexión y un valor para mandar, y después
+  respeta su frecuencia. Pasa también al volver a pedir credenciales, que es
+  lo que ya decía el comentario del código ("el último valor sale apenas
+  conecte el MQTT nuevo").
+- **`printStats()` ya no da una advertencia de formato** (`-Wformat`) con los
+  núcleos 3.x y 4.x, donde `uint32_t` es `unsigned long`. Era inofensiva.
+
+### Probado
+
+- arduino-esp32 2.0.17 (PlatformIO, `espressif32` 6.10.0): en hardware,
+  incluida una carga OTA completa desde PlatformIO.
+- arduino-esp32 4.0.0 (`arduino-cli`, el núcleo que instala hoy el IDE de
+  Arduino): `examples/BasicSensor` y `examples/OTAUpdate` compilan sin
+  errores ni advertencias de la librería. `OTAUpdate` ocupa el 97 % de la
+  zona de programa de fábrica y el 65 % con *Minimal SPIFFS*. No se probó
+  en hardware.
+
 ## 1.5.0 — 29 de septiembre de 2026
 
 Equipos con pantalla. Con la configuración por defecto, un dispositivo con

@@ -34,6 +34,7 @@ sendNow	KEYWORD2
 onPortalOpen	KEYWORD2
 setPortalTimeout	KEYWORD2
 requestReconfigure	KEYWORD2
+enableOTA	KEYWORD2
 
 #######################################
 # Constants (LITERAL1)

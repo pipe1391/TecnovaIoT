@@ -284,7 +284,8 @@ TecnovaIoT::TecnovaIoT(const String &deviceId, const String &devicePassword, siz
 	  _fetchGateMs(0),
 	  _fetchBackoffMs(0),
 	  _waitState(TECNOVA_FETCHING_CREDENTIALS),
-	  _mqttAuthRefused(false)
+	  _mqttAuthRefused(false),
+	  _otaLoop(nullptr)
 {
 	_mutex = xSemaphoreCreateMutex();
 }
@@ -392,6 +393,14 @@ void TecnovaIoT::setAutoRestart(bool enabled)
 
 void TecnovaIoT::loop()
 {
+	// La OTA va primero: en el modo por defecto, varios caminos de abajo
+	// vuelven antes de terminar (o reinician), y la OTA tiene que atenderse
+	// igual en cada vuelta.
+	if (_otaLoop)
+	{
+		_otaLoop();
+	}
+
 	if (!_autoRestart)
 	{
 		_loopNoRestart();
@@ -547,7 +556,9 @@ void TecnovaIoT::printStats(Stream &out)
 	lastReceivedMsg = _lastReceivedMsg;
 	xSemaphoreGive(_mutex);
 
-	out.printf("\nFree RAM -> %u bytes\n", ESP.getFreeHeap());
+	// %lu + (unsigned long): uint32_t es "unsigned int" en el núcleo 2.x y
+	// "unsigned long" desde el 3.x, y así no da advertencia en ninguno.
+	out.printf("\nFree RAM -> %lu bytes\n", (unsigned long)ESP.getFreeHeap());
 	out.printf("Last incoming msg -> %s\n", lastReceivedMsg.c_str());
 }
 
@@ -1129,7 +1140,14 @@ void TecnovaIoT::_publishDueVariables()
 		// sendNow(), sendRequested vale siempre false y esto es exactamente
 		// la cuenta de la 1.4.0.
 		unsigned long wait = variable.sendRequested ? SEND_NOW_SPACING_MS : variable.sendFreqMs;
-		if (now - variable.lastSendMs < wait)
+		// lastSendMs == 0 quiere decir "todavía no salió nunca" (así lo deja
+		// _fetchCredentials()): sale ya, sin esperar el intervalo. Hasta la
+		// 1.5.0 el 0 se tomaba como "salió al encender", y el primer envío
+		// esperaba un intervalo entero contado desde el arranque: con 15 min
+		// en el panel, un equipo recién encendido no publicaba nada durante
+		// 15 min, y uno que publica unos segundos y se duerme
+		// (examples/DeepSleepSensor) no publicaba nunca.
+		if (variable.lastSendMs != 0 && now - variable.lastSendMs < wait)
 		{
 			continue;
 		}

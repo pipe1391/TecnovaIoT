@@ -22,6 +22,7 @@ un portal cautivo. Si ya conocés estos conceptos, andá directo a
 - [Consumo de energía](#consumo-de-energía)
 - [Portal cautivo (TecnovaProvisioning)](#portal-cautivo-tecnovaprovisioning)
 - [Dispositivos con pantalla (o un loop() que no puede esperar)](#dispositivos-con-pantalla-o-un-loop-que-no-puede-esperar)
+- [Actualizar por WiFi (OTA)](#actualizar-por-wifi-ota)
 - [Sobre el certificado TLS](#sobre-el-certificado-tls)
 - [Compatibilidad de versiones del core ESP32](#compatibilidad-de-versiones-del-core-esp32)
 - [Errores comunes y cómo entenderlos](#errores-comunes-y-cómo-entenderlos)
@@ -259,7 +260,7 @@ agregar a tu `platformio.ini`.
 | `onCommand(nombreVariable, callback)` | Registra qué hacer cuando llega un comando para esa variable. Llamar antes de `begin()`. La variable tiene que estar marcada en el panel como **"El panel la acciona"**. El callback recibe el JSON completo (`{"value": ...}`) y el valor llega tipado según el control: booleano para interruptor y botón, número para deslizador. **No devuelve nada**: si el nombre no coincide con ninguna variable, el callback simplemente no se dispara nunca. **Corre en la tarea del MQTT, no en `loop()`** -- nada de `delay()` adentro. |
 | `begin(ssid, password)` | Conecta WiFi, pide credenciales, conecta MQTT. Bloqueante; reinicia el ESP32 solo si algo falla. Si el WiFi ya está conectado (por ejemplo, porque lo conectó `TecnovaProvisioning` antes), no vuelve a intentarlo. Con `setAutoRestart(false)` no espera nada: vuelve enseguida y la conexión la hace `loop()`. |
 | `loop()` | Llamar en cada vuelta de `loop()`. Publica variables vencidas. Si se corta el MQTT, se reconecta solo (a los 30 s sin volver pide credenciales de nuevo). **Si se corta el WiFi no lo reconecta: espera 15 s y reinicia el ESP32.** Con `setAutoRestart(false)` no reinicia nunca: reintenta de a pasos (ver [Dispositivos con pantalla](#dispositivos-con-pantalla-o-un-loop-que-no-puede-esperar)). |
-| `setValue(nombreVariable, valor, save=false)` | Actualiza el valor de una variable (`float`, `int`, `bool`, `String` o `JsonVariant`). Se publica sola en el próximo ciclo, respetando la frecuencia configurada en el panel para esa variable. `save` indica si el backend debe guardar este valor en el historial. **Solo sirve en variables de entrada** ("El equipo la mide"): sobre una de salida devuelve `true` pero no publica nunca -- la librería avisa por el monitor serie la primera vez. |
+| `setValue(nombreVariable, valor, save=false)` | Actualiza el valor de una variable (`float`, `int`, `bool`, `String` o `JsonVariant`). Se publica sola: la primera vez apenas hay conexión, y después respetando la frecuencia configurada en el panel para esa variable. `save` indica si el backend debe guardar este valor en el historial. **Solo sirve en variables de entrada** ("El equipo la mide"): sobre una de salida devuelve `true` pero no publica nunca -- la librería avisa por el monitor serie la primera vez. |
 | `isConnected()` | `true` si el MQTT está conectado ahora mismo. |
 | `printStats(out=Serial)` | Debug: tabla con el estado de cada variable. Throttle interno, no imprime más seguido que cada 2s aunque la llames en cada `loop()`. |
 | `enablePowerSave()` | Activa el modem-sleep de WiFi -- ahorra energía sin perder la sesión MQTT ni dejar de recibir comandos. Ver [Consumo de energía](#consumo-de-energía). |
@@ -267,6 +268,7 @@ agregar a tu `platformio.ini`.
 | `setAutoRestart(activado)` | `true` (por defecto): el comportamiento de siempre, que reinicia el ESP32 ante un corte. `false`: nunca reinicia ni espera; `loop()` reintenta de a pasos. Llamar **antes** de `begin()`. Pensado para equipos con pantalla -- ver [Dispositivos con pantalla](#dispositivos-con-pantalla-o-un-loop-que-no-puede-esperar). |
 | `getState()` | En qué paso está la conexión (un `TecnovaState`: `TECNOVA_WIFI_CONNECTING`, `TECNOVA_CONNECTED`, etc.). Se puede llamar desde cualquier tarea y en los dos modos: no toma candados ni espera a la red. |
 | `stateName(estado)` | El estado en texto, sin tildes (`"conectando WiFi"`, `"conectado"`...), para el monitor serie o una pantalla. Es `static`: `TecnovaIoT::stateName(...)`. |
+| `enableOTA(clave=nullptr, nombre=nullptr)` | Deja al equipo listo para recibir un firmware nuevo por WiFi, sin cable. Sin clave usa el password del dispositivo. Se atiende adentro de `loop()`. Si no la llamás, no ocupa memoria. Ver [Actualizar por WiFi (OTA)](#actualizar-por-wifi-ota). |
 | `sendNow(nombreVariable)` | Publica ya el último valor de `setValue()`, sin esperar la frecuencia del panel: para un control que alguien acaba de tocar. No publica adentro de la llamada (lo hace `loop()`), así que se puede llamar desde cualquier tarea. Como mucho un envío cada 250 ms por variable; el **último** valor siempre sale, y si la conexión se cae (aunque sea justo en el envío) sale apenas vuelva. Eso vale entero con `setAutoRestart(false)`: en el modo por defecto, un corte de WiFi reinicia el ESP32 y 30 s sin MQTT rearman la lista de variables, y en los dos casos el pedido se pierde (hay que volver a llamar a `setValue()`). Devuelve `false` si la variable no existe o es de salida. |
 
 ## Consumo de energía
@@ -710,6 +712,126 @@ Por eso va en su propia tarea.
   [Seguridad del portal](#seguridad-del-portal). En una pantalla táctil,
   donde se abre con un par de toques, conviene que el botón pida
   confirmación.
+
+## Actualizar por WiFi (OTA)
+
+OTA (*over the air*, "por el aire") es cargar un firmware nuevo por la red,
+sin conectar el cable USB: útil cuando el equipo ya está instalado (en un
+poste, adentro de una caja, en otro piso). Con esta librería es una línea:
+
+```cpp
+tecnova->begin(wifiSsid.c_str(), wifiPassword.c_str());
+tecnova->enableOTA(); // listo: se atiende adentro de tecnova->loop()
+```
+
+Ejemplo completo: [`examples/OTAUpdate`](examples/OTAUpdate/OTAUpdate.ino).
+
+### Cómo funciona
+
+- **La primera vez se carga por USB**, como siempre. De ahí en adelante, por
+  la red.
+- **Hay que estar en la misma red WiFi que el equipo.** No es una
+  actualización remota desde el panel: tu computador le manda el firmware
+  directo al ESP32.
+- **Clave:** sin parámetros usa el **password del dispositivo** (el de
+  "Dispositivos" en el panel). Ya es distinto en cada equipo y no hay que
+  escribirlo en el código. `enableOTA("otra-clave")` usa la que le pases.
+  Sin clave no se habilita nunca: cualquiera conectado al mismo WiFi podría
+  cargarle otro programa. La clave no viaja tal cual: el equipo manda un
+  desafío y la computadora responde con un hash armado con ella.
+- **Nombre en la red:** `tecnova-` y los últimos 6 dígitos de la MAC (por
+  ejemplo `tecnova-a1b2c3.local`). `enableOTA(nullptr, "estacion-norte")`
+  pone otro. Al conectar el WiFi la librería imprime el nombre y la IP:
+
+  ```
+  [TecnovaOTA] Listo para recibir firmware por WiFi: tecnova-a1b2c3.local (IP 192.168.1.50)
+  ```
+
+- **Mientras llega el firmware** (10 a 30 s) `loop()` no vuelve: el
+  programa queda en pausa. Al terminar, el ESP32 se reinicia solo con el
+  programa nuevo, así que lo que estaba en RAM (contadores, promedios) se
+  pierde, igual que en cualquier reinicio.
+- **Si la carga se corta a mitad** (señal WiFi débil, computador apagado),
+  el equipo sigue con el programa anterior: el nuevo se escribe en otra zona
+  de la memoria y recién se usa si llegó entero.
+- **No ocupa nada si no la usás:** vive en su propio archivo
+  (`TecnovaOTA.cpp`), y si nadie llama a `enableOTA()` el linker no lo trae
+  (ni a ArduinoOTA ni a mDNS). Usarla suma unos 35 KB.
+
+### Subir desde PlatformIO
+
+Agregá un entorno a tu `platformio.ini`:
+
+```ini
+[env:ota]
+extends = env:esp32dev          ; el nombre de tu entorno de siempre
+upload_protocol = espota
+upload_port = 192.168.1.50      ; la IP que muestra el monitor (o tecnova-a1b2c3.local)
+upload_flags =
+    --auth=${sysenv.TECNOVA_OTA_CLAVE}
+    --host_port=3233
+```
+
+La clave se lee de una variable de entorno de tu computador para que no
+quede escrita en el proyecto (que suele terminar en git o en la nube).
+Guardala una sola vez; en PowerShell:
+
+```powershell
+setx TECNOVA_OTA_CLAVE 'el-password-del-dispositivo'
+```
+
+(con comillas simples: con dobles, PowerShell cambia los `$` de la clave)
+y cerrá y volvé a abrir VS Code. Después: elegí el entorno `ota` en la
+barra de abajo y subí con la flecha de siempre.
+
+### Subir desde el IDE de Arduino
+
+Con el equipo encendido, aparece en **Herramientas > Puerto** como un puerto
+de red (`tecnova-a1b2c3`). Elegilo y subí: la clave se pide en ese momento.
+
+### El Firewall de Windows
+
+Durante la carga el ESP32 se conecta **de vuelta** a tu computador (al
+`--host_port`, 3233 en el ejemplo). Si Windows no lo deja entrar, la subida
+dice `Authenticating...OK` (la clave estuvo bien) y 10 s después
+`No response from device`. Pasa siempre en redes que Windows tiene como
+**públicas**, y también si alguna vez se cerró sin permitir el aviso del
+Firewall para Python, porque eso deja reglas que **bloquean** (y una regla
+que bloquea le gana a cualquiera que permita).
+
+Para dejarlo entrar, en una PowerShell **como administrador**:
+
+```powershell
+# 1. Borrar las reglas que bloquean al Python de PlatformIO (si las hay)
+Get-NetFirewallApplicationFilter |
+  Where-Object Program -like "*\.platformio\python3\python.exe" |
+  Get-NetFirewallRule | Where-Object Action -eq Block | Remove-NetFirewallRule
+
+# 2. Permitir solo el puerto de la OTA, solo para ese Python
+New-NetFirewallRule -DisplayName "PlatformIO OTA (espota)" -Direction Inbound `
+  -Program "$env:USERPROFILE\.platformio\python3\python.exe" `
+  -Protocol TCP -LocalPort 3233 -Action Allow
+```
+
+El puerto solo está abierto mientras dura una subida.
+
+### Memoria: dos zonas de programa
+
+La OTA necesita lugar para dos firmwares a la vez: el que está corriendo y
+el que llega. La tabla de particiones de fábrica tiene dos zonas de 1.25 MB:
+alcanza si al compilar el porcentaje queda por debajo de ~95 % (`Flash:` en
+PlatformIO, "El Sketch usa ..." en el IDE de Arduino). Con el núcleo que
+instala hoy el IDE de Arduino (4.0.0), `examples/OTAUpdate` solo ya ocupa
+el 97 %: cualquier sensor que le agregues lo deja sin lugar. Si tu firmware
+es más grande, usá la tabla con dos zonas de 1.9 MB:
+
+- **PlatformIO:** `board_build.partitions = min_spiffs.csv`
+- **IDE de Arduino:** Herramientas > Partition Scheme > *Minimal SPIFFS*
+
+El WiFi y las credenciales que guardó `TecnovaProvisioning` se conservan
+(quedan en el mismo lugar de la memoria). Después de cambiar la tabla hay
+que subir una vez por USB: la tabla de particiones no se puede cambiar por
+OTA.
 
 ## Sobre el certificado TLS
 
