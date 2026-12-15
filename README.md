@@ -788,6 +788,11 @@ setx TECNOVA_OTA_CLAVE 'el-password-del-dispositivo'
 y cerrá y volvé a abrir VS Code. Después: elegí el entorno `ota` en la
 barra de abajo y subí con la flecha de siempre.
 
+En esa misma barra, el puerto (al lado del ícono del enchufe) tiene que
+decir **Auto**. Si quedó elegido uno, como `COM9`, PlatformIO le agrega
+`--upload-port COM9` a la carga, que reemplaza el `upload_port` del
+entorno: la subida falla con `Host COM9 Not Found`.
+
 ### Subir desde el IDE de Arduino
 
 Con el equipo encendido, aparece en **Herramientas > Puerto** como un puerto

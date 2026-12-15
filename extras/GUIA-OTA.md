@@ -118,10 +118,16 @@ Con el IDE de Arduino este paso no hace falta: la clave se pide al subir.
        --host_port=3233
    ```
 
-2. En el ícono de PlatformIO, en la barra de la izquierda de VS Code:
+2. Mirá la barra azul de abajo de VS Code: al lado del ícono del enchufe
+   tiene que decir **Auto**. Si dice un puerto (por ejemplo `COM9`), hacé
+   clic ahí y elegí **Auto**. Si no, PlatformIO le agrega ese puerto a la
+   carga (`--upload-port COM9`), que reemplaza la dirección del equipo, y
+   la carga falla.
+
+3. En el ícono de PlatformIO, en la barra de la izquierda de VS Code:
    **PROJECT TASKS > ota > General > Upload**.
 
-3. Funcionó si al final dice:
+4. Funcionó si al final dice:
 
    ```
    Authenticating...OK
@@ -193,6 +199,7 @@ marcalas también).
 
 | Lo que ves | Qué significa | Qué hacer |
 |---|---|---|
+| `Host COM9 Not Found` (o la primera línea de la terminal termina en `--upload-port COM9`) | En la barra azul de abajo quedó elegido un puerto USB, y PlatformIO lo usa en vez de la dirección del equipo. | Hacé clic en ese puerto, al lado del enchufe, y elegí **Auto** (Paso 4, punto 2). |
 | `Host tecnova-....local Not Found` | El computador no encuentra el equipo por su nombre. | Usá la IP en vez del nombre: `upload_port = 192.168.1.50`. |
 | `Sending invitation` y después `No response from the ESP` | El equipo no contesta: está apagado, en otra red WiFi, o su programa no tiene `enableOTA()`. | Revisá que esté encendido y en tu misma red. Si no tiene `enableOTA()`, cargalo una vez por USB. |
 | `Authenticating...FAIL` | La clave no coincide, o la variable no existe en este computador. | Revisá el password en el panel, guardalo de nuevo (Paso 3) y reabrí VS Code. |
